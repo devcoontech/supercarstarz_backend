@@ -467,6 +467,11 @@ That gives you an Android test app with an install link. iPhone test builds need
 
 For the app stores, use `--profile production`, then `eas submit`.
 
+**Links the store listings ask for** (both served by the server and filled in from Settings, Business details):
+
+- Privacy policy: `https://api.supercarstars.com/api/public/privacy` (wording in `backend/src/modules/public/pages.ts`; keep it in step with what the app collects). The app links to it automatically unless you enter your own policy link in Settings.
+- Account deletion: `https://api.supercarstars.com/api/public/account-deletion`
+
 **Push notifications.**
 
 - Android: create a Firebase project with an Android app named `com.supercarstars.app`. Put its `google-services.json` in `mobile/` (it's already linked in `app.json`). In Firebase, **Project settings > Service accounts > Generate new private key**; keep that file secret and out of git. Upload it with `eas credentials --platform android` (choose the FCM V1 push key).
