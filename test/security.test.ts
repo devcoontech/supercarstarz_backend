@@ -14,7 +14,7 @@ import { clearMapsCache, setMapsHttp } from '../src/lib/maps.js';
 import { toCsv } from '../src/modules/reports/reports.routes.js';
 import { app as makeApp, requireApproval, bookingPayload, makeCustomer, makeStaff, makeVehicle, resetDb } from './helpers.js';
 
-/** Regression tests for the security audit findings (docs/security-audit/REPORT.md). */
+/** Regression tests for the security audit findings (October 2026 audit; see README.md, "Security"). */
 
 let app: FastifyInstance;
 beforeAll(async () => { app = await makeApp(); });
@@ -284,5 +284,45 @@ describe('customers can delete their account (store requirement)', () => {
     expect(r.statusCode).toBe(200);
     expect(r.headers['content-type']).toContain('text/html');
     expect(r.body).toContain('Delete account');
+  });
+});
+
+/** Regression tests for the 2026-12 production-readiness audit (see README.md, "Security"). */
+describe('2026-12 audit fixes', () => {
+  it('lets only the owner use the email, maps and Stripe test buttons', async () => {
+    await makeStaff(app);
+    const fleet = await makeStaff(app, 'fleet_manager', 'fleet@test.com');
+    for (const url of ['/api/admin/settings/email/verify', '/api/admin/settings/maps/test', '/api/admin/settings/stripe/test']) {
+      expect((await post(url, fleet.h, {})).statusCode).toBe(403);
+    }
+    const sent: Mail[] = [];
+    setMailer({ send: async (m) => (sent.push(m), { sent: true }) });
+    expect((await post('/api/admin/settings/email/test', fleet.h, { to: 'anyone@example.com' })).statusCode).toBe(403);
+    expect(sent).toEqual([]);
+  });
+
+  it('sends hardening headers on API responses and uploaded files', async () => {
+    for (const url of ['/health', '/api/public/event-types']) {
+      const r = await get(url, {});
+      expect(r.headers['x-content-type-options']).toBe('nosniff');
+      expect(r.headers['x-frame-options']).toBe('DENY');
+      expect(r.headers['referrer-policy']).toBe('no-referrer');
+    }
+    const dir = path.resolve(config.uploadDir, 'events');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'header-check.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const r = await get('/uploads/events/header-check.png', {});
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('refuses unsafe production settings', async () => {
+    const { unsafeConfig } = await import('../src/core/config.js');
+    const good = { env: 'production', jwtSecret: crypto.randomBytes(32).toString('hex'), settingsKey: crypto.randomBytes(32).toString('hex'), uploadDir: '/app/uploads', privateUploadDir: '/app/private-uploads' };
+    expect(unsafeConfig(good)).toEqual([]);
+    expect(unsafeConfig({ ...good, jwtSecret: 'change-me-32-bytes-hex' })).toHaveLength(1);
+    expect(unsafeConfig({ ...good, settingsKey: 'short' })).toHaveLength(1);
+    expect(unsafeConfig({ ...good, privateUploadDir: '/app/uploads/private' })).toHaveLength(1);
+    expect(unsafeConfig({ ...good, env: 'development', jwtSecret: 'dev' })).toEqual([]); // weak keys are fine locally
   });
 });

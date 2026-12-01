@@ -72,7 +72,6 @@ export type Settings = { -readonly [K in SettingKey]: Widen<(typeof DEFAULT_SETT
 
 const SECRET_KEYS = ['stripe.secretKey', 'stripe.webhookSecret', 'maps.googleKey', 'email.password'] as const;
 export type SecretKey = (typeof SECRET_KEYS)[number];
-export const isSecretKey = (k: string): k is SecretKey => (SECRET_KEYS as readonly string[]).includes(k);
 
 export async function getSettings(q: Q = pool): Promise<Settings> {
   const rows = (await q.query('SELECT key, value FROM settings')).rows as { key: string; value: unknown }[];

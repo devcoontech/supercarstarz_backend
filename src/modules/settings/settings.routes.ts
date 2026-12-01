@@ -28,11 +28,16 @@ async function settingsPayload() {
   return { settings: await getSettings(), secrets: await secretStatus(), mail: { source: smtp ? (smtp.kind === 'settings' ? 'dashboard' : 'environment') : 'none' } };
 }
 
+/** Settings, and the buttons that use the saved email, maps and Stripe credentials, are for the company owner only. */
+const requireOwner = (req: { user: { role?: string } }) => {
+  if (req.user.role !== 'owner') throw forbidden('Only the company owner can change settings');
+};
+
 export function settingsRoutes(app: FastifyInstance) {
   app.get('/settings', async () => settingsPayload());
 
   app.put('/settings', async (req) => {
-    if (req.user.role !== 'owner') throw forbidden('Only the company owner can change settings');
+    requireOwner(req);
     const body = z.object({
       settings: z.record(z.string(), z.unknown()).optional(),
       secrets: z.object({
@@ -94,7 +99,7 @@ export function settingsRoutes(app: FastifyInstance) {
 
   /** The business logo: JPEG, PNG or WebP (checked from the bytes), replacing any earlier one. */
   app.post('/settings/logo', async (req) => {
-    if (req.user.role !== 'owner') throw forbidden('Only the company owner can change settings');
+    requireOwner(req);
     const part = await req.file();
     if (!part) throw badRequest('No file received', 'no_file');
     const buf = await part.toBuffer();
@@ -111,7 +116,7 @@ export function settingsRoutes(app: FastifyInstance) {
   });
 
   app.delete('/settings/logo', async (req) => {
-    if (req.user.role !== 'owner') throw forbidden('Only the company owner can change settings');
+    requireOwner(req);
     const before = (await getSettings())['company.logoUrl'];
     await setSetting('company.logoUrl', '');
     if (before) await removeLogoFile(before);
@@ -120,7 +125,8 @@ export function settingsRoutes(app: FastifyInstance) {
   });
 
   /** Opens and authenticates an SMTP connection without sending anything. */
-  app.post('/settings/email/verify', async () => {
+  app.post('/settings/email/verify', async (req) => {
+    requireOwner(req);
     const r = await verifySmtp();
     if (!r.sent) throw new HttpError(422, r.reason === 'no_mail_provider_configured' ? 'No email server is configured yet. Save the settings first.' : `Could not connect: ${r.reason}`, 'smtp_failed');
     return { ok: true };
@@ -128,6 +134,7 @@ export function settingsRoutes(app: FastifyInstance) {
 
   /** Sends a real test message so the owner can see the whole path working. */
   app.post('/settings/email/test', async (req) => {
+    requireOwner(req);
     const { to } = z.object({ to: z.string().email() }).parse(req.body);
     const s = await getSettings();
     const r = await sendMail(testEmail(to, s));
@@ -137,7 +144,8 @@ export function settingsRoutes(app: FastifyInstance) {
   });
 
   /** Checks the chosen map provider can find an address and measure a route. */
-  app.post('/settings/maps/test', async () => {
+  app.post('/settings/maps/test', async (req) => {
+    requireOwner(req);
     const a = await mustGeocode('Buckingham Palace, London');
     const b = await mustGeocode('Tower of London, London');
     const d = await drive(a, b);
@@ -145,7 +153,8 @@ export function settingsRoutes(app: FastifyInstance) {
   });
 
   /** Lets the owner verify the saved Stripe key from the dashboard. */
-  app.post('/settings/stripe/test', async () => {
+  app.post('/settings/stripe/test', async (req) => {
+    requireOwner(req);
     const stripe = await getStripe();
     const bal = await stripe.balance.retrieve();
     return { ok: true, liveMode: bal.livemode, currencies: bal.available.map((a) => a.currency) };

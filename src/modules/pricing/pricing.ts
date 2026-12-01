@@ -6,7 +6,7 @@ import { badRequest, conflict } from '../../core/errors.js';
 const gbp = (pence: number) => '£' + (pence % 100 === 0 ? String(pence / 100) : (pence / 100).toFixed(2));
 
 /*
- * Pricing precedence (documented in docs/ARCHITECTURE.md)
+ * Pricing precedence (explained in README.md, "How prices are worked out")
  *
  * Duration charge, evaluated per scope level, most specific first:
  *   1. rule for this vehicle AND this event
