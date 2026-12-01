@@ -17,6 +17,24 @@ export function trustProxySetting(v: string | undefined): boolean | string | ((a
   return s;
 }
 
+/**
+ * Settings that would be unsafe in production: a guessable signing or encryption key (anyone could forge staff
+ * tokens or read saved Stripe keys), or licence photos stored inside the publicly served uploads folder.
+ * Returns the problems; the server refuses to start in production while there are any.
+ */
+export function unsafeConfig(c: { env: string; jwtSecret: string; settingsKey: string; uploadDir: string; privateUploadDir: string }, resolve = (p: string) => p): string[] {
+  const out: string[] = [];
+  const weak = (s: string) => s.length < 32 || /change-?me|placeholder|secret|example/i.test(s);
+  if (c.env === 'production') {
+    if (weak(c.jwtSecret)) out.push('JWT_SECRET must be a random value of at least 32 characters (openssl rand -hex 32)');
+    if (weak(c.settingsKey)) out.push('SETTINGS_ENCRYPTION_KEY must be a random value of at least 32 characters (openssl rand -hex 32)');
+  }
+  const pub = resolve(c.uploadDir).replace(/[\\/]+$/, '') + '/';
+  const priv = resolve(c.privateUploadDir).replace(/[\\/]+$/, '') + '/';
+  if (priv.replace(/\\/g, '/').startsWith(pub.replace(/\\/g, '/'))) out.push('PRIVATE_UPLOAD_DIR must not be inside UPLOAD_DIR, which is served publicly');
+  return out;
+}
+
 const isTest = process.env.NODE_ENV === 'test';
 const databaseUrl = isTest ? required('TEST_DATABASE_URL') : required('DATABASE_URL');
 const isLocalDb = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(new URL(databaseUrl).hostname);

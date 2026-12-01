@@ -9,5 +9,4 @@ private-uploads
 private-uploads-test
 email-previews
 test
-deploy
 *.log

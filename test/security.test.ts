@@ -14,7 +14,7 @@ import { clearMapsCache, setMapsHttp } from '../src/lib/maps.js';
 import { toCsv } from '../src/modules/reports/reports.routes.js';
 import { app as makeApp, requireApproval, bookingPayload, makeCustomer, makeStaff, makeVehicle, resetDb } from './helpers.js';
 
-/** Regression tests for the security audit findings (docs/security-audit/REPORT.md). */
+/** Regression tests for the security audit findings (October 2026 audit; see README.md, "Security"). */
 
 let app: FastifyInstance;
 beforeAll(async () => { app = await makeApp(); });
@@ -284,5 +284,77 @@ describe('customers can delete their account (store requirement)', () => {
     expect(r.statusCode).toBe(200);
     expect(r.headers['content-type']).toContain('text/html');
     expect(r.body).toContain('Delete account');
+  });
+});
+
+/** Regression tests for the 2026-12 production-readiness audit (see README.md, "Security"). */
+describe('2026-12 audit fixes', () => {
+  it('lets only the owner use the email, maps and Stripe test buttons', async () => {
+    await makeStaff(app);
+    const fleet = await makeStaff(app, 'fleet_manager', 'fleet@test.com');
+    for (const url of ['/api/admin/settings/email/verify', '/api/admin/settings/maps/test', '/api/admin/settings/stripe/test']) {
+      expect((await post(url, fleet.h, {})).statusCode).toBe(403);
+    }
+    const sent: Mail[] = [];
+    setMailer({ send: async (m) => (sent.push(m), { sent: true }) });
+    expect((await post('/api/admin/settings/email/test', fleet.h, { to: 'anyone@example.com' })).statusCode).toBe(403);
+    expect(sent).toEqual([]);
+  });
+
+  it('sends hardening headers on API responses and uploaded files', async () => {
+    for (const url of ['/health', '/api/public/event-types']) {
+      const r = await get(url, {});
+      expect(r.headers['x-content-type-options']).toBe('nosniff');
+      expect(r.headers['x-frame-options']).toBe('DENY');
+      expect(r.headers['referrer-policy']).toBe('no-referrer');
+    }
+    const dir = path.resolve(config.uploadDir, 'events');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'header-check.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const r = await get('/uploads/events/header-check.png', {});
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('refuses unsafe production settings', async () => {
+    const { unsafeConfig } = await import('../src/core/config.js');
+    const good = { env: 'production', jwtSecret: crypto.randomBytes(32).toString('hex'), settingsKey: crypto.randomBytes(32).toString('hex'), uploadDir: '/app/uploads', privateUploadDir: '/app/private-uploads' };
+    expect(unsafeConfig(good)).toEqual([]);
+    expect(unsafeConfig({ ...good, jwtSecret: 'change-me-32-bytes-hex' })).toHaveLength(1);
+    expect(unsafeConfig({ ...good, settingsKey: 'short' })).toHaveLength(1);
+    expect(unsafeConfig({ ...good, privateUploadDir: '/app/uploads/private' })).toHaveLength(1);
+    expect(unsafeConfig({ ...good, env: 'development', jwtSecret: 'dev' })).toEqual([]); // weak keys are fine locally
+  });
+});
+
+describe('cancellation refund suggestion', () => {
+  /** A paid booking the customer has asked to cancel, with the start moved to `startInHours` from now and the request made `askedHoursAgo` ago. */
+  async function askedToCancel(startInHours: number, askedHoursAgo: number) {
+    const owner = await makeStaff(app);
+    const v = await makeVehicle();
+    const c = await makeCustomer(app);
+    const bk = (await post('/api/me/bookings', c.h, bookingPayload(v.id))).json();
+    const total = (await get(`/api/admin/bookings/${bk.id}`, owner.h)).json().totalPence;
+    expect((await post(`/api/admin/bookings/${bk.id}/payments/manual`, owner.h, { amountPence: total, method: 'cash' })).statusCode).toBe(201);
+    expect((await post(`/api/me/bookings/${bk.id}/cancel`, c.h, {})).json().status).toBe('cancellation_requested');
+    await pool.query(`UPDATE bookings SET start_at = now() + make_interval(hours => $2), end_at = now() + make_interval(hours => $2 + 2) WHERE id=$1`, [bk.id, startInHours]);
+    await pool.query(`UPDATE booking_events SET created_at = now() - make_interval(hours => $2) WHERE booking_id=$1 AND to_value='cancellation_requested'`, [bk.id, askedHoursAgo]);
+    return { owner, c, id: bk.id as string, total: total as number };
+  }
+
+  it('judges the refund at the time the customer asked, not when staff open the booking', async () => {
+    // Asked 30 hours before the start (inside the free 24-hour window); staff only look 20 hours before.
+    const { owner, c, id, total } = await askedToCancel(20, 10);
+    const staff = (await get(`/api/admin/bookings/${id}`, owner.h)).json().cancellationPolicy;
+    expect(staff).toMatchObject({ percent: 100, refundPence: total });
+    expect(staff.hoursAhead).toBeGreaterThanOrEqual(29); // about 30 (whole hours, rounded down)
+    expect(staff.requestedAt).toBeTruthy();
+    // The customer's app shows the same figure.
+    expect((await get(`/api/me/bookings/${id}`, c.h)).json().cancellation).toMatchObject({ percent: 100, refundPence: total });
+  });
+
+  it('still gives the late-cancellation amount when the request itself was late', async () => {
+    const { owner, id } = await askedToCancel(20, 1); // asked 21 hours before the start
+    expect((await get(`/api/admin/bookings/${id}`, owner.h)).json().cancellationPolicy).toMatchObject({ percent: 0, refundPence: 0 });
   });
 });

@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ZodError } from 'zod';
-import { config } from './core/config.js';
+import { config, unsafeConfig } from './core/config.js';
 import { pool } from './core/db.js';
 import { HttpError, forbidden, unauthorized } from './core/errors.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
@@ -39,11 +39,28 @@ async function useCurrentStaff(req: FastifyRequest) {
   req.user.role = s.role;
 }
 
+/** Every route the last buildApp() registered, so tests can check access rules on all of them. */
+export const registeredRoutes: { method: string; url: string }[] = [];
+
 export async function buildApp() {
+  const problems = unsafeConfig(config, (p) => path.resolve(p));
+  if (problems.length) throw new Error(`Refusing to start:\n- ${problems.join('\n- ')}`);
   const app = Fastify({
     logger: config.env === 'test' ? false : { level: 'info', redact: ['req.headers.authorization'] },
     trustProxy: config.trustProxy,
     bodyLimit: 1_000_000,
+  });
+  registeredRoutes.length = 0;
+  app.addHook('onRoute', (r) => {
+    for (const m of [r.method].flat()) if (m !== 'HEAD' && m !== 'OPTIONS') registeredRoutes.push({ method: m, url: r.url });
+  });
+
+  // Basic hardening headers on every response, uploads included. The API serves JSON and images; nothing here
+  // should be framed, sniffed into another type or leak its URL to other sites.
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
   });
 
   await app.register(cors, {

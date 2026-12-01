@@ -125,10 +125,26 @@ export async function expireHolds(c: C): Promise<number> {
   return rows.length;
 }
 
-/** Refund the customer is due under the cancellation policy if they cancel now (preview only). */
-export function policyRefund(b: { start_at: Date; paid_pence: number; refunded_pence: number }, s: Settings, now = new Date()) {
-  const hoursAhead = (b.start_at.getTime() - now.getTime()) / 3_600_000;
+/**
+ * When the customer asked to cancel, if they did. Once a booking is waiting for staff to action a cancellation (or
+ * has been cancelled after such a request), the refund policy is judged at that moment: a customer who asked in time
+ * must not lose their refund because staff got to it later.
+ */
+export async function cancelRequestedAt(q: Pick<C, 'query'>, bookingId: string, status: string): Promise<Date | null> {
+  if (status !== 'cancellation_requested' && status !== 'cancelled') return null;
+  const r = await q.query(
+    `SELECT created_at FROM booking_events WHERE booking_id=$1 AND to_value='cancellation_requested' ORDER BY id DESC LIMIT 1`, [bookingId]);
+  return r.rows[0]?.created_at ?? null;
+}
+
+/**
+ * Refund the customer is due under the cancellation policy (a suggestion; staff choose the amount). Judged at the
+ * time they asked to cancel when there is one (see cancelRequestedAt), otherwise as if they cancelled now.
+ */
+export function policyRefund(b: { start_at: Date; paid_pence: number; refunded_pence: number }, s: Settings, requestedAt: Date | null = null, now = new Date()) {
+  const at = requestedAt ?? now;
+  const hoursAhead = (b.start_at.getTime() - at.getTime()) / 3_600_000;
   const net = b.paid_pence - b.refunded_pence;
   const pct = hoursAhead >= s['booking.cancellationFreeHours'] ? 100 : s['booking.cancellationLateRefundPercent'];
-  return { percent: pct, refundPence: Math.floor((net * pct) / 100), hoursAhead: Math.floor(hoursAhead) };
+  return { percent: pct, refundPence: Math.floor((net * pct) / 100), hoursAhead: Math.floor(hoursAhead), requestedAt };
 }

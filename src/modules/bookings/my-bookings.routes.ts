@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pool, tx } from '../../core/db.js';
 import { conflict, notFound } from '../../core/errors.js';
 import { createBooking } from './bookings.js';
-import { changeStatus, lockBooking, policyRefund } from './status.js';
+import { cancelRequestedAt, changeStatus, lockBooking, policyRefund } from './status.js';
 import { getSettings } from '../../core/settings.js';
 import { bookingAddons, summarize } from '../finance/finance.js';
 import { invoicesFor } from '../finance/documents.js';
@@ -86,11 +86,12 @@ export function myBookingRoutes(app: FastifyInstance) {
       orderDetail(b.order.id, req.user.sub),
     ]);
     const s = await getSettings();
+    const requestedAt = await cancelRequestedAt(pool, id, b.status);
     return {
       ...b, payments, charges, addons, invoices, extensionHistory: extensions,
       order: { ...b.order, bookings: order.items.map((i: any) => ({ id: i.id, ref: i.ref, status: i.status, startAt: i.startAt, endAt: i.endAt, hours: i.hours, vehicle: i.vehicle, totalPence: i.totalPence, pricing: i.pricing })), pricing: order.pricing, offers: order.offers, tax: order.tax },
       canExtend: s['booking.allowExtensions'] && ['pending', 'awaiting_payment', 'confirmed', 'driver_assigned', 'in_progress'].includes(b.status) && new Date(b.endAt) > new Date(),
-      cancellation: policyRefund({ start_at: b.startAt, paid_pence: b.paidPence, refunded_pence: b.refundedPence }, s),
+      cancellation: policyRefund({ start_at: b.startAt, paid_pence: b.paidPence, refunded_pence: b.refundedPence }, s, requestedAt),
     };
   });
 

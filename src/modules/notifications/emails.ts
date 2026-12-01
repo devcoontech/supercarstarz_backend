@@ -3,7 +3,7 @@ import { DateTime } from 'luxon';
 import { pool } from '../../core/db.js';
 import { getSettings, type Settings } from '../../core/settings.js';
 import { getMailer, type Mail } from '../../lib/mailer.js';
-import { DOC_TITLES, renderDocument, type DocKind } from '../finance/documents.js';
+import { DOC_TITLES, type DocKind } from '../finance/documents.js';
 import { renderEmail, type EmailContent, type EmailSection, type Row } from './layout.js';
 
 /*
