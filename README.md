@@ -241,7 +241,7 @@ pending --approve--> awaiting_payment --paid--> confirmed --> driver_assigned --
 - Settings decides whether new bookings need staff approval first (`pending`) or go straight to payment (`awaiting_payment`).
 - An unpaid booking holds the car for a limited time (Settings, Booking rules). A job runs every minute and releases holds that ran out.
 - Changing a booking's status **never** marks money as received. Only a real payment does.
-- Customers can cancel unpaid bookings themselves. Paid ones become `cancellation_requested` and staff handle the refund.
+- Customers can cancel unpaid bookings themselves. Paid ones become `cancellation_requested` and staff handle the refund. The dashboard suggests a refund from the cancellation policy (Settings, Booking rules), judged at the time the customer asked, not when staff open it. Staff can change the amount.
 - Every change is written to the booking's history. Staff changes to prices, cars and settings go in the audit log.
 
 ### No double booking

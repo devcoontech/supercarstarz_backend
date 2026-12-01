@@ -326,3 +326,35 @@ describe('2026-12 audit fixes', () => {
     expect(unsafeConfig({ ...good, env: 'development', jwtSecret: 'dev' })).toEqual([]); // weak keys are fine locally
   });
 });
+
+describe('cancellation refund suggestion', () => {
+  /** A paid booking the customer has asked to cancel, with the start moved to `startInHours` from now and the request made `askedHoursAgo` ago. */
+  async function askedToCancel(startInHours: number, askedHoursAgo: number) {
+    const owner = await makeStaff(app);
+    const v = await makeVehicle();
+    const c = await makeCustomer(app);
+    const bk = (await post('/api/me/bookings', c.h, bookingPayload(v.id))).json();
+    const total = (await get(`/api/admin/bookings/${bk.id}`, owner.h)).json().totalPence;
+    expect((await post(`/api/admin/bookings/${bk.id}/payments/manual`, owner.h, { amountPence: total, method: 'cash' })).statusCode).toBe(201);
+    expect((await post(`/api/me/bookings/${bk.id}/cancel`, c.h, {})).json().status).toBe('cancellation_requested');
+    await pool.query(`UPDATE bookings SET start_at = now() + make_interval(hours => $2), end_at = now() + make_interval(hours => $2 + 2) WHERE id=$1`, [bk.id, startInHours]);
+    await pool.query(`UPDATE booking_events SET created_at = now() - make_interval(hours => $2) WHERE booking_id=$1 AND to_value='cancellation_requested'`, [bk.id, askedHoursAgo]);
+    return { owner, c, id: bk.id as string, total: total as number };
+  }
+
+  it('judges the refund at the time the customer asked, not when staff open the booking', async () => {
+    // Asked 30 hours before the start (inside the free 24-hour window); staff only look 20 hours before.
+    const { owner, c, id, total } = await askedToCancel(20, 10);
+    const staff = (await get(`/api/admin/bookings/${id}`, owner.h)).json().cancellationPolicy;
+    expect(staff).toMatchObject({ percent: 100, refundPence: total });
+    expect(staff.hoursAhead).toBeGreaterThanOrEqual(29); // about 30 (whole hours, rounded down)
+    expect(staff.requestedAt).toBeTruthy();
+    // The customer's app shows the same figure.
+    expect((await get(`/api/me/bookings/${id}`, c.h)).json().cancellation).toMatchObject({ percent: 100, refundPence: total });
+  });
+
+  it('still gives the late-cancellation amount when the request itself was late', async () => {
+    const { owner, id } = await askedToCancel(20, 1); // asked 21 hours before the start
+    expect((await get(`/api/admin/bookings/${id}`, owner.h)).json().cancellationPolicy).toMatchObject({ percent: 0, refundPence: 0 });
+  });
+});

@@ -5,7 +5,7 @@ import { pool, tx } from '../../core/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js';
 import { createBooking } from './bookings.js';
 import { notify } from '../notifications/notify.js';
-import { changeStatus, lockBooking, policyRefund, recalcTotal, type BookingStatus } from './status.js';
+import { cancelRequestedAt, changeStatus, lockBooking, policyRefund, recalcTotal, type BookingStatus } from './status.js';
 import { assertSlotFree, buildSlot, effectiveBuffer, lockVehicle, rangeParam, slotFor, assertDuration } from './slots.js';
 import { logEvent } from './history.js';
 import { getSettings } from '../../core/settings.js';
@@ -132,11 +132,12 @@ export async function adminBookingRoutes(app: FastifyInstance) {
     ]);
     const selfDrive = await selfDriveForStaff(orderId, req.user.role!);
     const s = await getSettings();
-    const row = (await pool.query('SELECT start_at, paid_pence, refunded_pence FROM bookings WHERE id=$1', [id])).rows[0];
+    const row = (await pool.query('SELECT start_at, paid_pence, refunded_pence, status FROM bookings WHERE id=$1', [id])).rows[0];
+    const requestedAt = await cancelRequestedAt(pool, id, row.status);
     return {
       ...b, customerNotes: full.customer_notes, occasion: full.occasion, children: full.children, pricing: full.pricing_snapshot,
       consents: full.consents, pickupAddress: full.pickup_address, dropoffAddress: full.dropoff_address, routeMiles: full.route_miles, deliveryMiles: full.delivery_miles, points: { address: full.address_lat == null ? null : { lat: full.address_lat, lng: full.address_lng }, pickup: full.pickup_lat == null ? null : { lat: full.pickup_lat, lng: full.pickup_lng }, dropoff: full.dropoff_lat == null ? null : { lat: full.dropoff_lat, lng: full.dropoff_lng } }, addonIds: full.addon_ids, holdExpiresAt: full.hold_expires_at, cancelReason: full.cancel_reason,
-      events: events.rows, emails: emails.rows, payments: payments.rows, refunds: refunds.rows, driverAssignments: assignments.rows, cancellationPolicy: policyRefund(row, s),
+      events: events.rows, emails: emails.rows, payments: payments.rows, refunds: refunds.rows, driverAssignments: assignments.rows, cancellationPolicy: policyRefund(row, s, requestedAt),
       charges, addons, invoices, finance, createdByName: createdBy, defaultDeliveryRatePence: s['delivery.ratePerMilePence'], order, extensions, selfDrive,
     };
   });
