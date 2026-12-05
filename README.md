@@ -274,7 +274,7 @@ A copy of the full price breakdown is saved on every booking. Changing prices la
 - Payment status (unpaid, deposit paid, paid, refunded...) is always worked out from the payments, never typed in.
 - **Card payments** are only marked as paid when Stripe confirms it to the server (the webhook), never because the app says so.
 - **Cash or card-machine payments** are recorded by staff. They can't be more than what's owed, and a double click records them once.
-- Only the owner, administrators and finance managers can record payments, refund or change charges.
+- Only the owner, administrators and finance managers can record payments, refund or change charges, see the Payments list and its CSV, or run reports with money in them. Other staff can only run the Popular events and Driver workload reports.
 - Payments and receipts can never be edited or deleted; the database blocks it. Mistakes are fixed with a new adjustment or refund.
 - Every payment, refund and charge change gets its own numbered receipt (`DEP-`, `RCT-`, `RFD-`, `ADJ-`, `CRN-`).
 
@@ -288,7 +288,7 @@ In-app notifications, emails and push notifications are queued in the same step 
 
 ### Staff roles
 
-Today only the owner account exists. The code already knows these roles for later: administrator, booking manager, fleet manager, driver coordinator and finance manager. Settings can only be changed by the owner.
+Today only the owner account exists. The code already knows these roles for later: administrator, booking manager, fleet manager, driver coordinator and finance manager. Settings can only be changed by the owner. Every staff member can change their own password with the key button next to Sign out; this signs out their other devices.
 
 ---
 
@@ -321,7 +321,7 @@ cd ..\dashboard; npm run build
 
 ## 7. Tests
 
-The server has about 200 automated tests in `backend/test/`. They cover bookings, prices, payments, receipts, refunds, self-drive, emails, push notifications and security. One test (`route-auth.test.ts`) checks every server address: staff addresses must refuse customers and anonymous users, customer addresses must refuse staff, and bad input must never crash the server.
+The server has about 205 automated tests in `backend/test/`. They cover bookings, prices, payments, receipts, refunds, self-drive, emails, push notifications and security. One test (`route-auth.test.ts`) checks every server address: staff addresses must refuse customers and anonymous users, customer addresses must refuse staff, and bad input must never crash the server.
 
 ```powershell
 cd backend
@@ -508,14 +508,14 @@ A one-page Next.js site. Booking happens in the app, not here. All wording, even
 
 What protects the system today:
 
-- Passwords are hashed (scrypt). Sign-in tokens last 12 hours. Staff accounts are checked on every request, so switching one off works at once.
+- Passwords are hashed (scrypt). Sign-in tokens last 12 hours. Staff accounts are checked on every request, so switching one off or changing its password works at once.
 - Every staff address needs a staff sign-in and every customer address needs that customer's own sign-in. A customer can only ever see their own bookings, payments and receipts. This is tested automatically on every address.
 - Sign-in, password reset, price quotes and address search are limited per visitor, to stop guessing and abuse. Password reset codes stop working after 10 wrong guesses a day.
 - Stripe, email and Google keys are encrypted in the database and never shown again after saving (only the last 4 characters).
 - Uploaded photos are checked to really be images. Licence photos are kept private, only for licence roles, and every view is logged.
 - All database queries are written safely (no text pasted into SQL). CSV downloads are protected against spreadsheet formula tricks.
 - The server and dashboard send security headers that stop other sites framing them and limit what scripts can run.
-- Two security reviews were done (October and December 2026). Every issue found was fixed and has a test so it can't come back.
+- Two security reviews and a full QA audit were done (October and December 2026). Every issue found was fixed and has a test so it can't come back.
 
 **Rules to keep it that way:**
 
@@ -525,7 +525,7 @@ What protects the system today:
 - Use Stripe test mode until everything has been checked end to end.
 - Run `npm audit` in `backend/` and `dashboard/` now and then, and update packages as their own change.
 
-Smaller known points, accepted for now: sign-up says when an email is already registered; promo code errors say why a code didn't work; the attempt limits are kept in the server's memory (fine for one server, but move them to Redis if you ever run two).
+Smaller known points, accepted for now: sign-up says when an email is already registered; staff sign-in has no second factor (MFA) yet; promo code errors say why a code didn't work; the attempt limits are kept in the server's memory (fine for one server, but move them to Redis if you ever run two).
 
 ---
 

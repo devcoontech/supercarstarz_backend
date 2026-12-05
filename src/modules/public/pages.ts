@@ -1,4 +1,5 @@
 import type { Settings } from '../../core/settings.js';
+import { esc } from '../../core/util.js';
 
 /*
  * Public web pages the app stores ask for: the privacy policy and how to delete an account. Served by the API so they
@@ -6,7 +7,6 @@ import type { Settings } from '../../core/settings.js';
  * need editing here when those change. Keep the privacy policy in step with what the app and server really collect.
  */
 
-const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 
 function page(title: string, body: string) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

@@ -83,6 +83,29 @@ describe('client address for rate limits', () => {
     expect(trustProxySetting('false')).toBe(false);
     expect(typeof trustProxySetting('1')).toBe('function');
   });
+
+  it('with TRUST_PROXY=1 (the live setting) uses the address the proxy appended, not one the client wrote', async () => {
+    const probe = Fastify({ trustProxy: trustProxySetting('1') });
+    probe.get('/ip', async (req) => ({ ip: req.ip }));
+    const viaProxy = await probe.inject({ method: 'GET', url: '/ip', remoteAddress: '10.0.1.5', headers: { 'x-forwarded-for': '9.9.9.9, 198.51.100.7' } });
+    expect(viaProxy.json().ip).toBe('198.51.100.7');
+    await probe.close();
+  });
+});
+
+describe('date filters', () => {
+  it('answers 400, not 500, when a staff list gets a date the database cannot read (December 2026 QA)', async () => {
+    const staff = await makeStaff(app);
+    for (const url of ['/api/admin/bookings?from=not-a-date', '/api/admin/bookings?to=2026-13-01', '/api/admin/payments?from=not-a-date']) {
+      const r = await get(url, staff.h);
+      expect(r.statusCode, url).toBe(400);
+      expect(r.json().error.code, url).toBe('invalid_date');
+    }
+    const overview = await get('/api/admin/dashboard?from=2026-02-31', staff.h);
+    expect(overview.statusCode).toBe(400);
+    expect(overview.json().error.code).toBe('validation_error');
+    expect((await get('/api/admin/bookings?from=2026-12-01', staff.h)).statusCode).toBe(200);
+  });
 });
 
 describe('map lookups for quotes and bookings', () => {
@@ -356,5 +379,53 @@ describe('cancellation refund suggestion', () => {
   it('still gives the late-cancellation amount when the request itself was late', async () => {
     const { owner, id } = await askedToCancel(20, 1); // asked 21 hours before the start
     expect((await get(`/api/admin/bookings/${id}`, owner.h)).json().cancellationPolicy).toMatchObject({ percent: 0, refundPence: 0 });
+  });
+});
+
+describe('money data is for finance roles (December 2026 QA)', () => {
+  it('refuses payment lists, exports, reconcile and money reports to other staff roles, but not operational reports', async () => {
+    const owner = await makeStaff(app);
+    const bm = await makeStaff(app, 'booking_manager', 'bm@test.com');
+    const range = 'from=2026-12-01&to=2026-12-31';
+    for (const url of ['/api/admin/payments', '/api/admin/payments?format=csv', `/api/admin/reports/payments-collected?${range}`, `/api/admin/reports/outstanding-balances?${range}&format=csv`]) {
+      expect((await get(url, bm.h)).statusCode, url).toBe(403);
+      expect((await get(url, owner.h)).statusCode, url).toBe(200);
+    }
+    expect((await post(`/api/admin/payments/${crypto.randomUUID()}/reconcile`, bm.h)).statusCode).toBe(403);
+    expect((await get(`/api/admin/reports/popular-events?${range}`, bm.h)).statusCode).toBe(200);
+    expect((await get(`/api/admin/reports/driver-workload?${range}`, bm.h)).statusCode).toBe(200);
+    expect((await get('/api/admin/customers', bm.h)).statusCode).toBe(200); // booking staff need customers to book for them
+  });
+});
+
+describe('staff change their own password (December 2026 QA)', () => {
+  it('checks the current password, signs out older sessions and keeps this one going', async () => {
+    const s = await makeStaff(app);
+    const other = await app.inject({ method: 'POST', url: '/api/auth/staff/login', payload: { email: 'owner@test.com', password: 'password-123' } });
+    const otherH = { authorization: 'Bearer ' + other.json().token };
+
+    const wrong = await post('/api/admin/me/password', s.h, { currentPassword: 'nope', newPassword: 'a-brand-new-pass' });
+    expect(wrong.statusCode).toBe(400); // not 401, which would sign the dashboard out
+    expect(wrong.json().error.code).toBe('wrong_password');
+    expect((await post('/api/admin/me/password', s.h, { currentPassword: 'password-123', newPassword: 'short' })).statusCode).toBe(400);
+    expect((await post('/api/admin/me/password', s.h, { currentPassword: 'password-123', newPassword: 'password-123' })).json().error.code).toBe('same_password');
+
+    // Tokens carry whole seconds, so make sure the change lands in a later second than the older sessions.
+    await new Promise((r) => setTimeout(r, 1100));
+    const ok = await post('/api/admin/me/password', s.h, { currentPassword: 'password-123', newPassword: 'a-brand-new-pass' });
+    expect(ok.statusCode).toBe(200);
+    const newH = { authorization: 'Bearer ' + ok.json().token };
+    expect((await get('/api/admin/me', newH)).statusCode).toBe(200);
+    expect((await get('/api/admin/me', s.h)).statusCode).toBe(401);
+    expect((await get('/api/admin/me', otherH)).statusCode).toBe(401);
+
+    const oldLogin = await app.inject({ method: 'POST', url: '/api/auth/staff/login', payload: { email: 'owner@test.com', password: 'password-123' } });
+    expect(oldLogin.statusCode).toBe(401);
+    const newLogin = await app.inject({ method: 'POST', url: '/api/auth/staff/login', payload: { email: 'owner@test.com', password: 'a-brand-new-pass' } });
+    expect(newLogin.statusCode).toBe(200);
+    const logged = (await pool.query(`SELECT before, after FROM audit_log WHERE action='change_password'`)).rows;
+    expect(logged).toHaveLength(1);
+    expect(logged[0].before).toBeNull(); // no password hashes in the audit log
+    expect(logged[0].after).toBeNull();
   });
 });

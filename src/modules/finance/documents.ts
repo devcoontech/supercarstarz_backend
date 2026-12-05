@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { DateTime } from 'luxon';
 import type { Q } from '../../core/db.js';
 import { notFound } from '../../core/errors.js';
+import { esc } from '../../core/util.js';
 import { getSettings } from '../../core/settings.js';
 import { orderStatus } from '../bookings/orders.js';
 import { gbp, loadOrderFinance } from './finance.js';
@@ -139,7 +140,6 @@ export async function issueChargeNote(c: C, charge: any, previous: any | null, a
   });
 }
 
-const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 
 const fmt = (iso: string | Date, tz: string, f = 'd LLL yyyy, HH:mm') => DateTime.fromJSDate(new Date(iso)).setZone(tz).toFormat(f);
 

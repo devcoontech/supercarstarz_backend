@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Settings } from '../../core/settings.js';
+import { esc } from '../../core/util.js';
 import type { InlineImage } from '../../lib/mailer.js';
 
 /*
@@ -68,7 +69,6 @@ export function logoBytes(): Buffer | null {
 /** For documents opened in a browser (receipts), where cid: images do not work. */
 export const logoDataUri = () => { const b = logoBytes(); return b ? `data:image/jpeg;base64,${b.toString('base64')}` : null; };
 
-export const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 const br = (v: string) => esc(v).replace(/\n/g, '<br>');
 const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : '');
 

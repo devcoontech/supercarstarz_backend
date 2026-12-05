@@ -533,7 +533,7 @@ describe('lifecycle and audit', () => {
 });
 
 describe('drivers', () => {
-  async function confirmed(vehicleId: string, custId: string, h: any, staffH: any, time: string) {
+  async function confirmed(vehicleId: string, h: any, staffH: any, time: string) {
     const bk = (await post('/api/me/bookings', h, bookingPayload(vehicleId, { time, hours: 1, chauffeur: true }))).json();
     await post(`/api/admin/bookings/${bk.id}/status`, staffH, { to: 'confirmed', allowUnpaid: true });
     return bk.id as string;
@@ -546,9 +546,9 @@ describe('drivers', () => {
     const staff = await makeStaff(app);
     const d1 = (await post('/api/admin/drivers', staff.h, { fullName: 'Dan Driver', phone: '07000000001' })).json();
     const d2 = (await post('/api/admin/drivers', staff.h, { fullName: 'Eve Driver', phone: '07000000002' })).json();
-    const b1 = await confirmed(v1.id, c.id, c.h, staff.h, '10:00');
-    const b2 = await confirmed(v2.id, c.id, c.h, staff.h, '11:00'); // adjacent: within the 30 min buffer
-    const b3 = await confirmed(v2.id, c.id, c.h, staff.h, '15:00');
+    const b1 = await confirmed(v1.id, c.h, staff.h, '10:00');
+    const b2 = await confirmed(v2.id, c.h, staff.h, '11:00'); // adjacent: within the 30 min buffer
+    const b3 = await confirmed(v2.id, c.h, staff.h, '15:00');
 
     expect((await post(`/api/admin/bookings/${b1}/driver`, staff.h, { driverId: d1.id })).statusCode).toBe(200);
     const clash = await post(`/api/admin/bookings/${b2}/driver`, staff.h, { driverId: d1.id });

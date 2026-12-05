@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { pool, tx } from '../../core/db.js';
-import { notFound } from '../../core/errors.js';
+import { badRequest, notFound } from '../../core/errors.js';
+import { hashPassword, verifyPassword } from '../../core/security.js';
+import { audit } from '../../core/util.js';
 import { expireHolds } from '../bookings/status.js';
 import { driversRoutes } from '../drivers/drivers.routes.js';
 import { customerAdminRoutes } from '../customers/customers.routes.js';
@@ -25,6 +27,24 @@ export async function adminOpsRoutes(app: FastifyInstance) {
     const s = (await pool.query('SELECT id, email, name, role FROM staff_users WHERE id=$1 AND active', [req.user.sub])).rows[0];
     if (!s) throw notFound('Account not found');
     return s;
+  });
+
+  /**
+   * Staff change their own password (asks for the current one). Every other session on the account is signed out;
+   * the answer carries a fresh token so this one carries on.
+   */
+  app.post('/me/password', { config: { rateLimit: { max: process.env.NODE_ENV === 'test' ? 10000 : 5, timeWindow: '1 minute' } } }, async (req) => {
+    const b = z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().min(10, 'Use at least 10 characters').max(200) }).parse(req.body);
+    if (b.newPassword === b.currentPassword) throw badRequest('The new password must be different from the current one', 'same_password');
+    const s = (await pool.query('SELECT id, role, password_hash FROM staff_users WHERE id=$1 AND active', [req.user.sub])).rows[0];
+    if (!s) throw notFound('Account not found');
+    if (!(await verifyPassword(b.currentPassword, s.password_hash))) throw badRequest('Your current password is not correct', 'wrong_password'); // not 401: the dashboard signs out on 401
+    const hash = await hashPassword(b.newPassword);
+    await tx(async (c) => {
+      await c.query('UPDATE staff_users SET password_hash=$2, password_changed_at=now() WHERE id=$1', [s.id, hash]);
+      await audit(c, s.id, 'staff_user', s.id, 'change_password');
+    });
+    return { ok: true, token: app.jwt.sign({ sub: s.id, kind: 'staff', role: s.role }) };
   });
 
   app.get('/audit-log', async (req) => {

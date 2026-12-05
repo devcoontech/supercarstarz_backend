@@ -4,11 +4,14 @@ import { pool } from '../../core/db.js';
 import { audit } from '../../core/util.js';
 import { reconcilePayment } from './payments.js';
 import { toCsv } from '../reports/reports.routes.js';
+import { requireFinance } from '../finance/permissions.js';
 
 const uuid = z.string().uuid();
 
 export function paymentsRoutes(app: FastifyInstance) {
+  // Every payment with customer names, and its CSV export: money data, so finance roles only.
   app.get('/payments', async (req) => {
+    requireFinance(req);
     const q = z.object({
       q: z.string().max(80).optional(), status: z.enum(['pending', 'succeeded', 'failed', 'canceled']).optional(), source: z.enum(['stripe', 'manual']).optional(),
       from: z.string().optional(), to: z.string().optional(), format: z.enum(['json', 'csv']).default('json'),
@@ -41,6 +44,7 @@ export function paymentsRoutes(app: FastifyInstance) {
 
   /** Asks Stripe (server-side) for the intent's real state and compares it with our ledger. */
   app.post('/payments/:id/reconcile', async (req) => {
+    requireFinance(req);
     const { id } = z.object({ id: uuid }).parse(req.params);
     return reconcilePayment(id, req.user.sub);
   });

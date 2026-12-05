@@ -4,6 +4,7 @@ import { pool } from '../../core/db.js';
 import { getSettings, type Settings } from '../../core/settings.js';
 import { getMailer, type Mail } from '../../lib/mailer.js';
 import { DOC_TITLES, type DocKind } from '../finance/documents.js';
+import { gbp } from '../finance/finance.js';
 import { renderEmail, type EmailContent, type EmailSection, type Row } from './layout.js';
 
 /*
@@ -19,7 +20,6 @@ import { renderEmail, type EmailContent, type EmailSection, type Row } from './l
  */
 
 const MAX_ATTEMPTS = 5;
-export const gbp = (pence: number) => (pence < 0 ? '-' : '') + '£' + (Math.abs(pence) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 type Booking = {
   ref: string; item_ref: string; start_at: Date; end_at: Date; hours: number; experience: string; address: string | null;
