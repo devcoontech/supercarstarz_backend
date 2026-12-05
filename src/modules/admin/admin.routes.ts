@@ -11,6 +11,7 @@ import { offersRoutes } from '../offers/offers.routes.js';
 import { paymentsRoutes } from '../payments/payments.routes.js';
 import { reportsRoutes } from '../reports/reports.routes.js';
 import { settingsRoutes } from '../settings/settings.routes.js';
+import { adminReviewRoutes } from '../reviews/reviews.routes.js';
 
 export async function adminOpsRoutes(app: FastifyInstance) {
   app.addHook('onRequest', app.staffOnly);
@@ -22,6 +23,7 @@ export async function adminOpsRoutes(app: FastifyInstance) {
   paymentsRoutes(app);
   reportsRoutes(app);
   settingsRoutes(app);
+  adminReviewRoutes(app);
 
   app.get('/me', async (req) => {
     const s = (await pool.query('SELECT id, email, name, role FROM staff_users WHERE id=$1 AND active', [req.user.sub])).rows[0];

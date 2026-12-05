@@ -191,7 +191,7 @@ const CUSTOMER: Record<string, Template> = {
     greeting: greet(x),
     intro: [
       `Your booking with the ${x.booking.vehicle} is complete. We hope everyone had an unforgettable time.`,
-      "We'd love to hear how it went. Just reply to this email: your feedback helps us make every experience even better.",
+      "We'd love to hear how it went. Rate your experience in the app under My Bookings, or just reply to this email: your feedback helps us make every experience even better.",
     ],
     sections: [{ heading: 'Booking summary', rows: [['Booking reference', x.booking.ref], ['Car', x.booking.vehicle], ...(x.booking.event ? [['Occasion', x.booking.event] as Row] : []), ['Date', when(x.booking, x.settings['booking.timezone'])]] }, paymentSection(x)],
     callout: owed(x) > 0

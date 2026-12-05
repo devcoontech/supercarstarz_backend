@@ -282,6 +282,10 @@ A copy of the full price breakdown is saved on every booking. Changing prices la
 
 When a customer books without a driver, they give the driver's details and a photo of their driving licence. Staff approve or reject these on the booking. The minimum age, years with a licence and maximum penalty points are in Settings. Licence photos are private: only the owner, administrators and driver coordinators can see them, and every view is logged.
 
+### Customer reviews
+
+Once a booking is completed, the customer can rate it (1 to 5 stars, with an optional comment) in the app, once per booking. Staff see each new review under **Reviews** in the dashboard and choose **Show** or **Hide**. Only shown reviews appear in the app (home page and each car's page) and on the website, under the customer's first name and initial. Deleting an account deletes that customer's reviews.
+
 ### Messages to customers
 
 In-app notifications, emails and push notifications are queued in the same step as the booking change and sent by a background job. If email is down, the booking still goes through, and the email is retried. SMS is not built.
@@ -501,6 +505,8 @@ A one-page Next.js site. Booking happens in the app, not here. All wording, even
 - [ ] Replace the sample photos in `public/images/events` and `public/images/gallery`, then remove `galleryNote`
 - [ ] Confirm the domain in `site.url`
 - [ ] Run Lighthouse on the live site; aim for 90+ on mobile
+
+To show customer reviews on the website, set `REVIEWS_API_URL` on the website to this server's address (for example `https://api.supercarstars.com`).
 
 ---
 

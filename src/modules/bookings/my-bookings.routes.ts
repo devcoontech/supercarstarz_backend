@@ -40,7 +40,9 @@ const customerBookingSql = `
          CASE WHEN e.id IS NULL THEN NULL ELSE json_build_object('id', e.id, 'title', e.title) END AS "eventType",
          CASE WHEN d.id IS NULL THEN NULL ELSE json_build_object('name', d.full_name, 'phone', d.phone) END AS driver,
          (SELECT json_build_object('status', s.status, 'reviewNote', s.review_note, 'fullName', s.full_name, 'submittedAt', s.created_at)
-            FROM self_drive_applications s WHERE s.order_id=o.id) AS "selfDrive"
+            FROM self_drive_applications s WHERE s.order_id=o.id) AS "selfDrive",
+         (SELECT json_build_object('rating', r.rating, 'comment', r.comment, 'createdAt', r.created_at)
+            FROM reviews r WHERE r.booking_id=b.id) AS review
     FROM bookings b JOIN orders o ON o.id=b.order_id JOIN vehicles v ON v.id=b.vehicle_id
     LEFT JOIN event_types e ON e.id=b.event_type_id LEFT JOIN drivers d ON d.id=b.driver_id`;
 

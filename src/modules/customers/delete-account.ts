@@ -37,6 +37,8 @@ export async function deleteCustomerAccount(c: C, customerId: string, password: 
   );
   // Free-text details the customer typed on bookings; the booking itself (car, dates, price) stays for the records.
   await c.query(`UPDATE bookings SET customer_notes=NULL, occasion=NULL, children=NULL WHERE customer_id=$1`, [customerId]);
+  // Reviews carry the customer's name and words, so they go too (and leave the app and website).
+  await c.query('DELETE FROM reviews WHERE customer_id=$1', [customerId]);
   await c.query('DELETE FROM push_tokens WHERE customer_id=$1', [customerId]);
   await c.query('DELETE FROM password_resets WHERE customer_id=$1', [customerId]);
   await c.query(`DELETE FROM notifications WHERE customer_id=$1 AND NOT staff_only`, [customerId]);

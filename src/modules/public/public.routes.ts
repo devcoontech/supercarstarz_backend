@@ -11,6 +11,7 @@ import { config } from '../../core/config.js';
 import { accountDeletionPage, privacyPage } from './pages.js';
 import { quoteRoutes } from '../pricing/quote.routes.js';
 import { placeRoutes } from './places.routes.js';
+import { publicReviewRoutes } from '../reviews/reviews.routes.js';
 
 
 const ACTIVE = `('pending','awaiting_payment','confirmed','driver_assigned','in_progress','completed','cancellation_requested')`;
@@ -45,6 +46,7 @@ export async function publicRoutes(app: FastifyInstance) {
   // Price quotes and address lookups for the booking form.
   quoteRoutes(app);
   placeRoutes(app);
+  publicReviewRoutes(app);
 
   app.get('/vehicles', async (req) => {
     const q = z.object({

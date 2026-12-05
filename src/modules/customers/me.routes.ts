@@ -8,6 +8,7 @@ import { myPaymentRoutes } from '../payments/my-payments.routes.js';
 import { myExtensionRoutes } from '../bookings/my-extensions.routes.js';
 import { myDocumentRoutes } from '../finance/my-documents.routes.js';
 import { mySelfDriveRoutes, removeCustomerLicenceFiles } from '../self-drive/self-drive.routes.js';
+import { myReviewRoutes } from '../reviews/reviews.routes.js';
 
 const pushToken = z.string().max(200).regex(/^Expo(nent)?PushToken\[[^\]]+\]$/, 'Not a valid push token');
 
@@ -20,6 +21,7 @@ export async function customerRoutes(app: FastifyInstance) {
   myExtensionRoutes(app);
   myDocumentRoutes(app);
   mySelfDriveRoutes(app);
+  myReviewRoutes(app);
 
   app.get('/', async (req) => {
     const c = (await pool.query('SELECT id, email, name, phone, postcode, city FROM customers WHERE id=$1', [req.user.sub])).rows[0];
