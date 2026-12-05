@@ -34,8 +34,11 @@ declare module '@fastify/jwt' {
  * once, and role checks use the role the account has now, not the one it had when the token was issued.
  */
 async function useCurrentStaff(req: FastifyRequest) {
-  const s = (await pool.query('SELECT role FROM staff_users WHERE id=$1 AND active', [req.user.sub])).rows[0];
+  const s = (await pool.query('SELECT role, password_changed_at FROM staff_users WHERE id=$1 AND active', [req.user.sub])).rows[0];
   if (!s) throw unauthorized('Please sign in again');
+  // A password change signs out every session started before it.
+  const iat = (req.user as unknown as { iat?: number }).iat ?? 0;
+  if (s.password_changed_at && iat < Math.floor(s.password_changed_at.getTime() / 1000)) throw unauthorized('Please sign in again');
   req.user.role = s.role;
 }
 
@@ -128,6 +131,8 @@ export async function buildApp() {
     if (err.code === '23P01') return reply.status(409).send({ error: { code: 'overlap', message: 'That overlaps an existing booking or assignment' } });
     if (err.code === '23505') return reply.status(409).send({ error: { code: 'duplicate', message: 'That already exists' } });
     if (err.code === '23503') return reply.status(409).send({ error: { code: 'in_use', message: 'This record is referenced by other records' } });
+    // A date filter the database can't read (e.g. "not-a-date" or 2026-02-31) is the caller's mistake, not a crash.
+    if (err.code === '22007' || err.code === '22008') return reply.status(400).send({ error: { code: 'invalid_date', message: 'That date is not valid. Use the format YYYY-MM-DD.' } });
     if (err.statusCode && err.statusCode < 500) {
       return reply.status(err.statusCode).send({ error: { code: err.code ?? 'error', message: err.message } });
     }

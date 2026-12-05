@@ -10,3 +10,14 @@ private-uploads-test
 email-previews
 test
 *.log
+
+# AI tools, editors and test output: never part of the image
+.claude
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.cursor
+.aider*
+.vscode
+.idea
+coverage

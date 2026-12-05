@@ -1,5 +1,8 @@
 import type { Q } from './db.js';
 
+/** Escapes text for HTML (receipts, emails and public pages). */
+export const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+
 export async function audit(q: Q, staffId: string, entity: string, entityId: string | null, action: string, before?: unknown, after?: unknown) {
   await q.query('INSERT INTO audit_log(staff_id, entity, entity_id, action, before, after) VALUES ($1,$2,$3,$4,$5,$6)', [
     staffId, entity, entityId, action, before === undefined ? null : JSON.stringify(before), after === undefined ? null : JSON.stringify(after),

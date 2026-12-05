@@ -1,8 +1,68 @@
+# Dependencies and build output
 node_modules/
 dist/
-.env
+
+# Uploaded files saved by a local server, and copies made by the tests
 uploads/
 uploads-test/
 private-uploads/
 private-uploads-test/
+
+# Written by npm run email:preview
 email-previews/
+
+# Environment files and secrets: never commit. Copy .env.example to .env and fill it in.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+credentials.json
+*firebase-adminsdk*.json
+*service-account*.json
+
+# AI coding tools: settings, memory, prompts, caches and working files
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.cursor/
+.cursorrules
+.cursorignore
+.windsurf/
+.windsurfrules
+.aider*
+.continue/
+.codeium/
+.copilot/
+.github/copilot-instructions.md
+.superpowers/
+.ai/
+.prompts/
+
+# Logs, caches and temporary files
+*.log
+npm-debug.log*
+.npm/
+.eslintcache
+*.tsbuildinfo
+coverage/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

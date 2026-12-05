@@ -5,8 +5,12 @@ import { pool } from '../../core/db.js';
 import { notFound } from '../../core/errors.js';
 import { getSettings } from '../../core/settings.js';
 import { audit } from '../../core/util.js';
+import { requireFinance } from '../finance/permissions.js';
 
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD').refine((s) => DateTime.fromISO(s).isValid, 'Not a real date');
+
+/** Reports without money in them, open to every staff role. All others show takings, balances or prices: finance roles only. */
+const OPERATIONAL_REPORTS = new Set(['popular-events', 'driver-workload']);
 
 const LIVE = `('confirmed','driver_assigned','in_progress','completed')`;
 
@@ -121,6 +125,7 @@ export function reportsRoutes(app: FastifyInstance) {
     const q = z.object({ from: date, to: date, format: z.enum(['json', 'csv']).default('json') }).parse(req.query);
     const sql = reports[name];
     if (!sql) throw notFound('Unknown report');
+    if (!OPERATIONAL_REPORTS.has(name)) requireFinance(req);
     const tz = (await getSettings())['booking.timezone'];
     const range = [DateTime.fromISO(q.from, { zone: tz }).toUTC().toJSDate(), DateTime.fromISO(q.to, { zone: tz }).plus({ days: 1 }).toUTC().toJSDate()];
     const rows = (await pool.query(sql, range)).rows;
